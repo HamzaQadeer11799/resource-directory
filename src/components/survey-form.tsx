@@ -19,14 +19,14 @@ type Props = {
   snapshot: Snapshot;
 };
 
-function emptyAnswer(field: SnapshotField): Answer {
+export function emptyAnswer(field: SnapshotField): Answer {
   if (field.type === "MULTI_SELECT") {
     return { value: [], other: "" };
   }
   return { value: "", other: "" };
 }
 
-function focusField(key: string) {
+export function focusField(key: string) {
   const wrapper = document.getElementById(`q-${key}`);
   if (!wrapper) {
     return;

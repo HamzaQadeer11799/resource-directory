@@ -16,3 +16,16 @@ export function StatusBadge({ status }: { status: ResponseStatus }) {
     </span>
   );
 }
+
+export function ActiveBadge({ isActive }: { isActive: boolean }) {
+  return (
+    <span
+      className={cn(
+        badgeVariants({ variant: "secondary" }),
+        isActive ? "bg-green-100 text-green-900" : "bg-zinc-100 text-zinc-700",
+      )}
+    >
+      {isActive ? "Active" : "Inactive"}
+    </span>
+  );
+}

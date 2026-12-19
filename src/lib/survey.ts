@@ -202,6 +202,11 @@ export function isAnswerable(field: SnapshotField) {
   return field.type !== "SECTION_HEADING" && field.type !== "IMAGE";
 }
 
+// admins can change answers on a resource, but not the terms agreement
+export function isEditable(field: SnapshotField) {
+  return isAnswerable(field) && field.type !== "TERMS";
+}
+
 export function validateAnswer(field: SnapshotField, answer: Answer | undefined): string | null {
   if (!isAnswerable(field)) {
     return null;
