@@ -13,7 +13,8 @@ import { LocationButton } from "@/components/location-button";
 import { ViewToggle, type View } from "@/components/view-toggle";
 import { prisma } from "@/lib/prisma";
 import { parseAnswers, parseSnapshot, type Snapshot } from "@/lib/survey";
-import { cn, escapeLike } from "@/lib/utils";
+import { searchResources } from "@/lib/resources";
+import { cn } from "@/lib/utils";
 
 const pageSize = 10;
 
@@ -61,20 +62,7 @@ function getOrder(sort: Sort) {
 async function getResources(q: string, sort: Sort, page: number, location: Location) {
   let where = Prisma.sql`WHERE r."isActive" = true`;
   if (q) {
-    const like = `%${escapeLike(q)}%`;
-    where = Prisma.sql`${where} AND (
-      r."name" ILIKE ${like}
-      OR r."address" ILIKE ${like}
-      OR EXISTS (
-        SELECT 1 FROM "_CategoryToResource" cr
-        JOIN "Category" c ON c."id" = cr."A"
-        WHERE cr."B" = r."id" AND c."name" ILIKE ${like}
-      )
-      OR EXISTS (
-        SELECT 1 FROM jsonb_each(r."answers") a
-        WHERE a.value->>'value' ILIKE ${like} OR a.value->>'other' ILIKE ${like}
-      )
-    )`;
+    where = Prisma.sql`${where} AND ${searchResources(q)}`;
   }
 
   const [countRows, idRows] = await Promise.all([
