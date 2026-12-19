@@ -51,6 +51,69 @@ export const answersSchema = z.record(
   }),
 );
 
+export function parseAnswers(data: unknown): Record<string, Answer> {
+  const parsed = answersSchema.safeParse(data);
+  return parsed.success ? parsed.data : {};
+}
+
+function formatTime(value: string) {
+  const [hours, minutes] = value.split(":").map(Number);
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+    return value;
+  }
+  const suffix = hours >= 12 ? "PM" : "AM";
+  const hour = hours % 12 || 12;
+  return `${hour}:${String(minutes).padStart(2, "0")} ${suffix}`;
+}
+
+function formatChoice(field: SnapshotField, value: string, other: string) {
+  if (value === naValue) {
+    return "N/A";
+  }
+  if (value === otherValue) {
+    return other ? `Other: ${other}` : "Other";
+  }
+  const option = field.options.find((item) => item.value === value);
+  return option ? option.label : value;
+}
+
+// display-ready text for an answer; an empty list means it wasn't answered
+export function formatAnswer(field: SnapshotField, answer: Answer | undefined): string[] {
+  if (!answer) {
+    return [];
+  }
+
+  if (Array.isArray(answer.value)) {
+    return answer.value.map((value) => formatChoice(field, value, answer.other));
+  }
+
+  const value = answer.value.trim();
+  if (!value) {
+    return [];
+  }
+  if (value === naValue) {
+    return ["N/A"];
+  }
+  if (field.type === "TERMS") {
+    return ["Agreed"];
+  }
+  if (field.type === "TIME") {
+    return [formatTime(value)];
+  }
+  if (field.options.length > 0 || value === otherValue) {
+    return [formatChoice(field, value, answer.other)];
+  }
+  return [value];
+}
+
+export function getRoleText(snapshot: Snapshot, answers: Record<string, Answer>, role: CardRole) {
+  const field = snapshot.fields.find((item) => item.cardRole === role);
+  if (!field) {
+    return "";
+  }
+  return formatAnswer(field, answers[field.key]).join(", ");
+}
+
 export const maxImageSize = 2 * 1024 * 1024;
 export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 

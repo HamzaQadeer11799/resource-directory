@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { AdminNav } from "@/components/admin-nav";
+import { AdminNav, AdminNavLinks } from "@/components/admin-nav";
 import { AdminMobileNav } from "@/components/admin-mobile-nav";
 import { logout } from "./actions";
 
@@ -16,7 +16,7 @@ async function AdminUser() {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="hidden truncate text-sm text-muted-foreground sm:block">
+      <span className="text-muted-foreground hidden truncate text-sm sm:block">
         {session.user.name}
       </span>
       <form action={logout}>
@@ -38,11 +38,13 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
             Resource Directory
           </Link>
         </div>
-        <AdminNav />
+        <Suspense fallback={<AdminNavLinks pathname="" />}>
+          <AdminNav />
+        </Suspense>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-16 items-center gap-2 border-b bg-background px-4 sm:px-6">
+        <header className="bg-background sticky top-0 z-10 flex h-16 items-center gap-2 border-b px-4 sm:px-6">
           <AdminMobileNav />
           <span className="font-semibold lg:hidden">Admin</span>
           <div className="ml-auto">

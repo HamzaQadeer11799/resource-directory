@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import NextAuth, { type DefaultSession } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
@@ -79,3 +80,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+export async function requireAdmin() {
+  const session = await auth();
+  if (!session) {
+    redirect("/login");
+  }
+  return session;
+}

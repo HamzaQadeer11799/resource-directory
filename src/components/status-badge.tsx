@@ -1,0 +1,18 @@
+import type { ResponseStatus } from "@prisma/client";
+import { badgeVariants } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+
+const styles: Record<ResponseStatus, { label: string; className: string }> = {
+  PENDING: { label: "Pending", className: "bg-amber-100 text-amber-900" },
+  APPROVED: { label: "Approved", className: "bg-green-100 text-green-900" },
+  REJECTED: { label: "Rejected", className: "bg-red-100 text-red-900" },
+};
+
+export function StatusBadge({ status }: { status: ResponseStatus }) {
+  const style = styles[status];
+  return (
+    <span className={cn(badgeVariants({ variant: "secondary" }), style.className)}>
+      {style.label}
+    </span>
+  );
+}
