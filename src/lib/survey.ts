@@ -51,6 +51,22 @@ export const answersSchema = z.record(
   }),
 );
 
+export const maxImageSize = 2 * 1024 * 1024;
+export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
+
+export function validateImage(field: SnapshotField, file: { size: number; type: string } | null) {
+  if (!file) {
+    return field.required ? "Please upload an image" : null;
+  }
+  if (!imageTypes.includes(file.type)) {
+    return "Image must be PNG, JPG or WEBP";
+  }
+  if (file.size > maxImageSize) {
+    return "Image must be 2 MB or smaller";
+  }
+  return null;
+}
+
 export function countWords(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }

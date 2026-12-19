@@ -8,6 +8,7 @@ import { submitSurvey } from "@/app/survey/[id]/actions";
 import {
   validateAnswer,
   validateAnswers,
+  validateImage,
   type Answer,
   type Snapshot,
   type SnapshotField,
@@ -48,6 +49,7 @@ export function SurveyForm({ surveyId, snapshot }: Props) {
     });
     return initial;
   });
+  const [image, setImage] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
   const [isDone, setIsDone] = useState(false);
@@ -71,6 +73,20 @@ export function SurveyForm({ surveyId, snapshot }: Props) {
     }
   }
 
+  function handleImageChange(field: SnapshotField, file: File | null) {
+    setImage(file);
+    const error = validateImage(field, file);
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (error) {
+        next[field.key] = error;
+      } else {
+        delete next[field.key];
+      }
+      return next;
+    });
+  }
+
   function showErrors(next: Record<string, string>) {
     setErrors(next);
     const first = snapshot.fields.find((field) => next[field.key]);
@@ -84,16 +100,28 @@ export function SurveyForm({ surveyId, snapshot }: Props) {
     setFormError("");
 
     const next = validateAnswers(snapshot.fields, answers);
+    const imageField = snapshot.fields.find((field) => field.type === "IMAGE");
+    if (imageField) {
+      const imageError = validateImage(imageField, image);
+      if (imageError) {
+        next[imageField.key] = imageError;
+      }
+    }
     if (Object.keys(next).length > 0) {
       setFormError("Please fix the highlighted fields");
       showErrors(next);
       return;
     }
 
-    const honeypot = String(new FormData(e.currentTarget).get("company") ?? "");
+    const formData = new FormData();
+    formData.set("answers", JSON.stringify(answers));
+    formData.set("company", String(new FormData(e.currentTarget).get("company") ?? ""));
+    if (image) {
+      formData.set("image", image);
+    }
 
     startTransition(async () => {
-      const res = await submitSurvey(surveyId, answers, honeypot);
+      const res = await submitSurvey(surveyId, formData);
       if (res.ok) {
         setIsDone(true);
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -135,7 +163,9 @@ export function SurveyForm({ surveyId, snapshot }: Props) {
           answer={answers[field.key]}
           termsText={snapshot.termsText}
           error={errors[field.key]}
+          file={image}
           onChange={(answer) => handleChange(field, answer)}
+          onFileChange={(file) => handleImageChange(field, file)}
         />
       ))}
 
