@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LocateFixed } from "lucide-react";
+import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 
 export function LocationButton({ hasLocation }: { hasLocation: boolean }) {
@@ -27,6 +28,7 @@ export function LocationButton({ hasLocation }: { hasLocation: boolean }) {
         search.set("lat", position.coords.latitude.toFixed(3));
         search.set("lng", position.coords.longitude.toFixed(3));
         search.set("sort", "near");
+        track("location_used", {});
         search.delete("page");
         startTransition(() => {
           router.push(`/?${search.toString()}`);

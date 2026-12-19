@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LocationButton } from "@/components/location-button";
 import { ViewToggle, type View } from "@/components/view-toggle";
+import { TrackSearch } from "@/components/track-search";
 import { prisma } from "@/lib/prisma";
 import { parseAnswers, parseSnapshot, type Snapshot } from "@/lib/survey";
 import { searchResources } from "@/lib/resources";
@@ -227,7 +228,7 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
         {q && (
           <>
             {" "}
-            for &ldquo;{q}&rdquo;{" "}
+            for &ldquo;{q}&rdquo; <TrackSearch query={q} results={total} />
             <Link
               href={hrefFor({ q: "", page: 1 })}
               className="text-foreground underline underline-offset-4"

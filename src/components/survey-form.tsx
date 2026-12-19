@@ -5,6 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SurveyField } from "@/components/survey-field";
 import { submitSurvey } from "@/app/survey/[id]/actions";
+import { track } from "@/lib/analytics";
 import {
   validateAnswer,
   validateAnswers,
@@ -132,6 +133,7 @@ export function SurveyForm({ surveyId, snapshot, isPreview = false }: Props) {
     startTransition(async () => {
       const res = await submitSurvey(surveyId, formData);
       if (res.ok) {
+        track("survey_submitted", {});
         setIsDone(true);
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
