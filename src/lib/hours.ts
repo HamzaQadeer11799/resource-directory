@@ -1,7 +1,6 @@
 import type { CardRole } from "@prisma/client";
 import { formatAnswer, getRoleField, type Answer, type Snapshot } from "@/lib/survey";
-
-const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+import { weekDays as days } from "@/lib/survey-builder";
 
 type Hours = {
   text: string;
