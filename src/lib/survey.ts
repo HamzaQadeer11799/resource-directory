@@ -114,6 +114,58 @@ export function getRoleText(snapshot: Snapshot, answers: Record<string, Answer>,
   return formatAnswer(field, answers[field.key]).join(", ");
 }
 
+function getRoleField(snapshot: Snapshot, role: CardRole) {
+  return snapshot.fields.find((item) => item.cardRole === role);
+}
+
+export function getAddress(snapshot: Snapshot, answers: Record<string, Answer>) {
+  const street = getRoleText(snapshot, answers, "STREET");
+  const city = getRoleText(snapshot, answers, "CITY");
+  const zip = getRoleText(snapshot, answers, "ZIP");
+
+  // use the state code (IL), not the label (Illinois)
+  let state = "";
+  const stateField = getRoleField(snapshot, "STATE");
+  const stateValue = stateField ? answers[stateField.key]?.value : undefined;
+  if (typeof stateValue === "string" && stateValue !== naValue) {
+    state = stateValue;
+  }
+
+  const region = [state, zip].filter(Boolean).join(" ");
+  return [street, city, region].filter(Boolean).join(", ");
+}
+
+export function getCategoryNames(snapshot: Snapshot, answers: Record<string, Answer>) {
+  const field = getRoleField(snapshot, "CATEGORY");
+  const answer = field ? answers[field.key] : undefined;
+  if (!field || !answer) {
+    return [];
+  }
+
+  let values: string[] = [];
+  if (Array.isArray(answer.value)) {
+    values = answer.value;
+  } else if (answer.value) {
+    values = [answer.value];
+  }
+
+  const names: string[] = [];
+  values.forEach((value) => {
+    if (value === naValue) {
+      return;
+    }
+    if (value === otherValue) {
+      if (answer.other.trim()) {
+        names.push(answer.other.trim());
+      }
+      return;
+    }
+    const option = field.options.find((item) => item.value === value);
+    names.push(option ? option.label : value);
+  });
+  return Array.from(new Set(names));
+}
+
 export const maxImageSize = 2 * 1024 * 1024;
 export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 
