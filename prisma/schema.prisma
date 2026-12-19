@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum AdminStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Admin {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  name         String
+  passwordHash String
+  role         AdminRole   @default(ADMIN)
+  status       AdminStatus @default(ACTIVE)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  reviewedResponses SurveyResponse[]
+
+  @@index([status])
+}
+
+enum SurveyStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum FieldType {
+  SHORT_TEXT
+  LONG_TEXT
+  NUMBER
+  EMAIL
+  PHONE
+  URL
+  SELECT
+  RADIO
+  MULTI_SELECT
+  TIME
+  DAY_OF_WEEK
+  IMAGE
+  SECTION_HEADING
+  TERMS
+}
+
+// which part of a home page card a field fills
+enum CardRole {
+  TITLE
+  SUBTITLE
+  CATEGORY
+  DESCRIPTION
+  STREET
+  CITY
+  STATE
+  ZIP
+  PHONE
+  WEBSITE
+  START_DAY
+  END_DAY
+  START_TIME
+  END_TIME
+  TIME_ZONE
+  AGE_RANGE
+  WAIT_TIME
+  IMAGE
+}
+
+model Survey {
+  id             String       @id @default(cuid())
+  title          String
+  introText      String       @default("")
+  deadlineText   String       @default("")
+  contactName    String       @default("")
+  contactEmail   String       @default("")
+  closingMessage String       @default("")
+  termsText      String       @default("")
+  status         SurveyStatus @default(DRAFT)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  fields    SurveyField[]
+  versions  SurveyVersion[]
+  responses SurveyResponse[]
+
+  @@index([status])
+}
+
+model SurveyField {
+  id             String    @id @default(cuid())
+  surveyId       String
+  key            String
+  type           FieldType
+  label          String
+  helpText       String    @default("")
+  placeholder    String    @default("")
+  required       Boolean   @default(false)
+  allowOther     Boolean   @default(false)
+  allowNA        Boolean   @default(false)
+  maxWords       Int?
+  pattern        String?
+  patternMessage String?
+  cardRole       CardRole?
+  order          Int
+
+  survey  Survey        @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  options FieldOption[]
+
+  @@unique([surveyId, key])
+  @@index([surveyId, order])
+}
+
+model FieldOption {
+  id      String @id @default(cuid())
+  fieldId String
+  label   String
+  value   String
+  order   Int
+
+  field SurveyField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@index([fieldId, order])
+}
+
+// frozen copy of the survey at publish time, so old responses stay readable
+model SurveyVersion {
+  id        String   @id @default(cuid())
+  surveyId  String
+  version   Int
+  snapshot  Json
+  createdAt DateTime @default(now())
+
+  survey    Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  responses SurveyResponse[]
+  resources Resource[]
+
+  @@unique([surveyId, version])
+}
+
+enum ResponseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SurveyResponse {
+  id              String         @id @default(cuid())
+  surveyId        String
+  surveyVersionId String
+  answers         Json
+  imagePath       String?
+  status          ResponseStatus @default(PENDING)
+  reviewNote      String?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime       @default(now())
+
+  survey        Survey        @relation(fields: [surveyId], references: [id])
+  surveyVersion SurveyVersion @relation(fields: [surveyVersionId], references: [id])
+  reviewedBy    Admin?        @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  resource      Resource?
+
+  @@index([status, createdAt])
+  @@index([surveyId])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  resources Resource[]
+}
+
+// a live directory entry, created when a response is approved
+model Resource {
+  id              String   @id @default(cuid())
+  responseId      String   @unique
+  surveyVersionId String
+  name            String
+  address         String
+  answers         Json
+  imagePath       String?
+  latitude        Float?
+  longitude       Float?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  response      SurveyResponse @relation(fields: [responseId], references: [id])
+  surveyVersion SurveyVersion  @relation(fields: [surveyVersionId], references: [id])
+  categories    Category[]
+
+  @@index([isActive, name])
+  @@index([isActive, latitude, longitude])
+}
