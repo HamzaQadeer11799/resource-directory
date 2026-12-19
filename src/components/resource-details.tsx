@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,7 +20,13 @@ type Props = {
 
 export function ResourceDetails({ name, address, children }: Props) {
   return (
-    <Dialog>
+    <Dialog
+      onOpenChange={(open) => {
+        if (open) {
+          track("resource_details_opened", { name });
+        }
+      }}
+    >
       <DialogTrigger render={<Button variant="outline" className="min-h-11 w-full" />}>
         Read more<span className="sr-only"> about {name}</span>
       </DialogTrigger>
