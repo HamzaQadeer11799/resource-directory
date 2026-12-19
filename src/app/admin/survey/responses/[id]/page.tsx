@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getRoleText, parseAnswers, parseSnapshot } from "@/lib/survey";
 import { ResponseAnswers } from "@/components/response-answers";
+import { ReviewPanel } from "@/components/review-panel";
 import { StatusBadge } from "@/components/status-badge";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -15,7 +16,11 @@ export default async function ResponsePage({ params }: PageProps<"/admin/survey/
   const { id } = await params;
   const response = await prisma.surveyResponse.findUnique({
     where: { id },
-    include: { surveyVersion: { select: { version: true, snapshot: true } } },
+    include: {
+      surveyVersion: { select: { version: true, snapshot: true } },
+      reviewedBy: { select: { name: true } },
+      resource: { select: { latitude: true } },
+    },
   });
 
   if (!response) {
@@ -46,6 +51,33 @@ export default async function ResponsePage({ params }: PageProps<"/admin/survey/
           {response.surveyVersion.version})
         </p>
       </div>
+
+      {response.status === "PENDING" ? (
+        <ReviewPanel responseId={response.id} />
+      ) : (
+        <section
+          aria-label="Review details"
+          className="bg-muted/40 flex flex-col gap-2 rounded-xl border p-4 text-sm sm:p-6"
+        >
+          <p>
+            <span className="font-medium">
+              {response.status === "APPROVED" ? "Approved" : "Rejected"}
+            </span>{" "}
+            by {response.reviewedBy?.name ?? "a deleted admin"}
+            {response.reviewedAt && <> on {dateFormat.format(response.reviewedAt)}</>}
+          </p>
+          {response.reviewNote && (
+            <p className="whitespace-pre-line">
+              <span className="font-medium">Note:</span> {response.reviewNote}
+            </p>
+          )}
+          {response.resource && response.resource.latitude === null && (
+            <p className="text-amber-800">
+              The address couldn&apos;t be located, so distance won&apos;t show for this resource.
+            </p>
+          )}
+        </section>
+      )}
 
       <div className="rounded-xl border p-4 sm:p-6">
         <ResponseAnswers
