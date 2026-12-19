@@ -1,33 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { FieldType } from "@prisma/client";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { CardRole } from "@prisma/client";
+import { ArrowLeft, ExternalLink, Eye } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildSnapshot, isSameSnapshot } from "@/lib/survey";
+import { cardRoleLabels } from "@/lib/survey-builder";
+import { cn } from "@/lib/utils";
 import { updateSurvey } from "@/app/admin/survey/actions";
+import { FieldList } from "@/components/field-list";
 import { ChangesBadge, SurveyStatusBadge } from "@/components/status-badge";
 import { SurveyActions } from "@/components/survey-actions";
 import { SurveySettingsForm } from "@/components/survey-settings-form";
+import { buttonVariants } from "@/components/ui/button";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
-
-const typeLabels: Record<FieldType, string> = {
-  SHORT_TEXT: "Short text",
-  LONG_TEXT: "Long text",
-  NUMBER: "Number",
-  EMAIL: "Email",
-  PHONE: "Phone",
-  URL: "Website",
-  SELECT: "Dropdown",
-  RADIO: "Single choice",
-  MULTI_SELECT: "Multiple choice",
-  TIME: "Time",
-  DAY_OF_WEEK: "Day of week",
-  IMAGE: "Image upload",
-  SECTION_HEADING: "Section",
-  TERMS: "Terms checkbox",
-};
 
 export default async function ManageSurveyPage({ params }: PageProps<"/admin/survey/[id]">) {
   await requireAdmin();
@@ -40,7 +27,10 @@ export default async function ManageSurveyPage({ params }: PageProps<"/admin/sur
         orderBy: { order: "asc" },
         include: { options: { orderBy: { order: "asc" } } },
       },
-      versions: { orderBy: { version: "desc" }, take: 1 },
+      versions: {
+        orderBy: { version: "desc" },
+        include: { _count: { select: { responses: true } } },
+      },
       _count: { select: { responses: true } },
     },
   });
@@ -61,6 +51,23 @@ export default async function ManageSurveyPage({ params }: PageProps<"/admin/sur
   } else if (latest) {
     publishNote = "This survey is unpublished, so it isn't accepting responses.";
   }
+
+  const fields = survey.fields.map((field) => ({
+    id: field.id,
+    key: field.key,
+    type: field.type,
+    label: field.label,
+    helpText: field.helpText,
+    placeholder: field.placeholder,
+    required: field.required,
+    allowOther: field.allowOther,
+    allowNA: field.allowNA,
+    maxWords: field.maxWords,
+    pattern: field.pattern,
+    patternMessage: field.patternMessage,
+    cardRole: field.cardRole,
+    options: field.options.map((option) => ({ label: option.label, value: option.value })),
+  }));
 
   return (
     <div className="flex flex-col gap-8">
@@ -86,17 +93,26 @@ export default async function ManageSurveyPage({ params }: PageProps<"/admin/sur
             · {survey._count.responses} {survey._count.responses === 1 ? "response" : "responses"}
           </p>
           <p className="text-sm">{publishNote}</p>
-          {survey.status === "PUBLISHED" && (
+          <div className="flex flex-wrap gap-x-6">
             <Link
-              href={`/survey/${survey.id}`}
-              target="_blank"
+              href={`/admin/survey/${survey.id}/preview`}
               className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
             >
-              View live survey
-              <ExternalLink className="size-4" aria-hidden="true" />
-              <span className="sr-only">(opens in a new tab)</span>
+              <Eye className="size-4" aria-hidden="true" />
+              Preview draft
             </Link>
-          )}
+            {survey.status === "PUBLISHED" && (
+              <Link
+                href={`/survey/${survey.id}`}
+                target="_blank"
+                className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
+              >
+                View live survey
+                <ExternalLink className="size-4" aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
+            )}
+          </div>
         </div>
         <SurveyActions
           id={survey.id}
@@ -109,69 +125,95 @@ export default async function ManageSurveyPage({ params }: PageProps<"/admin/sur
       </div>
 
       <div className="grid gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section aria-labelledby="settings-heading" className="flex flex-col gap-4">
-          <h2 id="settings-heading" className="text-lg font-semibold">
-            Settings
-          </h2>
-          <SurveySettingsForm
-            action={updateSurvey.bind(null, survey.id)}
-            submitLabel="Save settings"
-            values={{
-              title: survey.title,
-              introText: survey.introText,
-              deadlineText: survey.deadlineText,
-              contactName: survey.contactName,
-              contactEmail: survey.contactEmail,
-              closingMessage: survey.closingMessage,
-              termsText: survey.termsText,
-            }}
-          />
+        <section aria-labelledby="questions-heading">
+          <FieldList surveyId={survey.id} fields={fields} />
         </section>
 
-        <section aria-labelledby="questions-heading" className="flex flex-col gap-4">
-          <h2 id="questions-heading" className="text-lg font-semibold">
-            Questions
-          </h2>
-          {survey.fields.length === 0 ? (
-            <p className="text-muted-foreground rounded-xl border border-dashed p-6 text-center text-sm">
-              This survey has no questions yet.
-            </p>
-          ) : (
-            <ol className="flex flex-col rounded-xl border">
-              {survey.fields.map((field) => (
-                <li
-                  key={field.id}
-                  className={
-                    field.type === "SECTION_HEADING"
-                      ? "bg-muted/50 border-b px-4 py-2 text-sm font-semibold last:border-b-0"
-                      : "flex flex-col gap-0.5 border-b px-4 py-3 text-sm last:border-b-0"
-                  }
-                >
-                  {field.type === "SECTION_HEADING" ? (
-                    field.label
-                  ) : (
-                    <>
-                      <span className="break-words">
-                        {field.label}
-                        {field.required && (
-                          <span className="text-destructive" aria-label="required">
-                            {" "}
-                            *
-                          </span>
+        <div className="flex flex-col gap-8">
+          <section aria-labelledby="mapping-heading" className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 id="mapping-heading" className="text-lg font-semibold">
+                Card mapping
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                Which answer fills each part of a resource card on the home page. Set this from a
+                question&apos;s card slot.
+              </p>
+            </div>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-xl border p-4 text-sm">
+              {Object.values(CardRole).map((role) => {
+                const field = survey.fields.find((item) => item.cardRole === role);
+                return (
+                  <div key={role} className="contents">
+                    <dt className="text-muted-foreground">{cardRoleLabels[role]}</dt>
+                    <dd className={cn("break-words", !field && "text-muted-foreground italic")}>
+                      {field ? field.label : "Not set"}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </section>
+
+          <section aria-labelledby="versions-heading" className="flex flex-col gap-3">
+            <h2 id="versions-heading" className="text-lg font-semibold">
+              Version history
+            </h2>
+            {survey.versions.length === 0 ? (
+              <p className="text-muted-foreground rounded-xl border border-dashed p-6 text-center text-sm">
+                Each time you publish, a version is saved here.
+              </p>
+            ) : (
+              <ol className="flex flex-col rounded-xl border">
+                {survey.versions.map((version) => (
+                  <li
+                    key={version.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-sm last:border-b-0"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-medium">
+                        Version {version.version}
+                        {version.id === latest?.id && survey.status === "PUBLISHED" && (
+                          <span className="text-muted-foreground font-normal"> · live</span>
                         )}
                       </span>
                       <span className="text-muted-foreground text-xs">
-                        {typeLabels[field.type]}
-                        {field.options.length > 0 && ` · ${field.options.length} options`}
+                        {dateFormat.format(version.createdAt)} · {version._count.responses}{" "}
+                        {version._count.responses === 1 ? "response" : "responses"}
                       </span>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+                    </div>
+                    <Link
+                      href={`/admin/survey/${survey.id}/preview?version=${version.version}`}
+                      className={cn(buttonVariants({ variant: "ghost" }), "h-11 px-3")}
+                    >
+                      Preview<span className="sr-only"> version {version.version}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
       </div>
+
+      <section aria-labelledby="settings-heading" className="flex max-w-3xl flex-col gap-4">
+        <h2 id="settings-heading" className="text-lg font-semibold">
+          Settings
+        </h2>
+        <SurveySettingsForm
+          action={updateSurvey.bind(null, survey.id)}
+          submitLabel="Save settings"
+          values={{
+            title: survey.title,
+            introText: survey.introText,
+            deadlineText: survey.deadlineText,
+            contactName: survey.contactName,
+            contactEmail: survey.contactEmail,
+            closingMessage: survey.closingMessage,
+            termsText: survey.termsText,
+          }}
+        />
+      </section>
     </div>
   );
 }
