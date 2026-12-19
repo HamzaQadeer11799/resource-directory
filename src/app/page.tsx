@@ -9,6 +9,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LocationButton } from "@/components/location-button";
 import { ViewToggle, type View } from "@/components/view-toggle";
 import { prisma } from "@/lib/prisma";
 import { parseAnswers, parseSnapshot, type Snapshot } from "@/lib/survey";
@@ -16,7 +17,9 @@ import { cn, escapeLike } from "@/lib/utils";
 
 const pageSize = 10;
 
-type Sort = "random" | "az" | "za";
+type Sort = "random" | "az" | "za" | "near";
+
+type Location = { lat: number; lng: number } | null;
 
 const sorts: { label: string; sort: Sort }[] = [
   { label: "Daily mix", sort: "random" },
@@ -24,7 +27,26 @@ const sorts: { label: string; sort: Sort }[] = [
   { label: "Z–A", sort: "za" },
 ];
 
+// straight-line distance in miles (haversine); null when the resource has no coordinates
+function getDistance(location: Location) {
+  if (!location) {
+    return Prisma.sql`NULL::float8`;
+  }
+  const lat = Prisma.sql`${location.lat}::float8`;
+  const lng = Prisma.sql`${location.lng}::float8`;
+  // least() skips nulls, so missing coordinates are handled before it
+  return Prisma.sql`CASE WHEN r."latitude" IS NULL OR r."longitude" IS NULL THEN NULL
+  ELSE 3958.8 * 2 * asin(least(1, sqrt(
+    power(sin(radians(r."latitude" - ${lat}) / 2), 2)
+    + cos(radians(${lat})) * cos(radians(r."latitude"))
+    * power(sin(radians(r."longitude" - ${lng}) / 2), 2)
+  ))) END`;
+}
+
 function getOrder(sort: Sort) {
+  if (sort === "near") {
+    return Prisma.sql`"distance" ASC NULLS LAST, r."id" ASC`;
+  }
   if (sort === "az") {
     return Prisma.sql`r."name" ASC, r."id" ASC`;
   }
@@ -36,7 +58,7 @@ function getOrder(sort: Sort) {
   return Prisma.sql`md5(r."id" || ${seed}::text), r."id"`;
 }
 
-async function getResources(q: string, sort: Sort, page: number) {
+async function getResources(q: string, sort: Sort, page: number, location: Location) {
   let where = Prisma.sql`WHERE r."isActive" = true`;
   if (q) {
     const like = `%${escapeLike(q)}%`;
@@ -58,8 +80,8 @@ async function getResources(q: string, sort: Sort, page: number) {
   const [countRows, idRows] = await Promise.all([
     prisma.$queryRaw<{ count: number }[]>`
       SELECT COUNT(*)::int AS count FROM "Resource" r ${where}`,
-    prisma.$queryRaw<{ id: string }[]>`
-      SELECT r."id" FROM "Resource" r ${where}
+    prisma.$queryRaw<{ id: string; distance: number | null }[]>`
+      SELECT r."id", ${getDistance(location)} AS "distance" FROM "Resource" r ${where}
       ORDER BY ${getOrder(sort)}
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
   ]);
@@ -76,7 +98,24 @@ async function getResources(q: string, sort: Sort, page: number) {
   const order = idRows.map((row) => row.id);
   rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
-  return { total: countRows[0]?.count ?? 0, rows };
+  const distances = new Map(idRows.map((row) => [row.id, row.distance]));
+
+  return { total: countRows[0]?.count ?? 0, rows, distances };
+}
+
+function parseLocation(lat: unknown, lng: unknown): Location {
+  if (typeof lat !== "string" || typeof lng !== "string" || !lat || !lng) {
+    return null;
+  }
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null;
+  }
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    return null;
+  }
+  return { lat: Math.round(latitude * 1000) / 1000, lng: Math.round(longitude * 1000) / 1000 };
 }
 
 async function Directory({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
@@ -84,23 +123,34 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
   const cookieStore = await cookies();
 
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
+  const location = parseLocation(params.lat, params.lng);
   let sort: Sort = "random";
   if (params.sort === "az" || params.sort === "za") {
     sort = params.sort;
+  } else if (params.sort === "near" && location) {
+    sort = "near";
   }
   const page = Math.max(1, Math.floor(Number(params.page)) || 1);
   const view: View = cookieStore.get("view")?.value === "list" ? "list" : "card";
 
-  const { total, rows } = await getResources(q, sort, page);
+  const { total, rows, distances } = await getResources(q, sort, page, location);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  function hrefFor(next: { page?: number; sort?: Sort; q?: string }) {
+  function hrefFor(next: { page?: number; sort?: Sort; q?: string; clearLocation?: boolean }) {
     const search = new URLSearchParams();
     const nextQ = next.q ?? q;
     if (nextQ) {
       search.set("q", nextQ);
     }
-    const nextSort = next.sort ?? sort;
+    const keepLocation = location && !next.clearLocation;
+    if (keepLocation) {
+      search.set("lat", String(location.lat));
+      search.set("lng", String(location.lng));
+    }
+    let nextSort = next.sort ?? sort;
+    if (nextSort === "near" && !keepLocation) {
+      nextSort = "random";
+    }
     if (nextSort !== "random") {
       search.set("sort", nextSort);
     }
@@ -111,6 +161,11 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
     return query ? `/?${query}` : "/";
   }
 
+  const sortOptions = [...sorts];
+  if (location) {
+    sortOptions.push({ label: "Nearest", sort: "near" });
+  }
+
   const snapshots = new Map<string, Snapshot>();
   const now = new Date();
 
@@ -119,6 +174,12 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <form role="search" className="flex w-full gap-2 lg:max-w-md">
           {sort !== "random" && <input type="hidden" name="sort" value={sort} />}
+          {location && (
+            <>
+              <input type="hidden" name="lat" value={location.lat} />
+              <input type="hidden" name="lng" value={location.lng} />
+            </>
+          )}
           <label htmlFor="q" className="sr-only">
             Search resources
           </label>
@@ -138,8 +199,8 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
         </form>
 
         <div className="flex flex-wrap items-center gap-3">
-          <nav aria-label="Sort" className="flex gap-1 rounded-lg border p-1">
-            {sorts.map((item) => {
+          <nav aria-label="Sort" className="flex flex-wrap gap-1 rounded-lg border p-1">
+            {sortOptions.map((item) => {
               const isActive = item.sort === sort;
               return (
                 <Link
@@ -159,6 +220,18 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
           </nav>
           <ViewToggle view={view} />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-start gap-3">
+        <LocationButton hasLocation={location !== null} />
+        {location && (
+          <Link
+            href={hrefFor({ clearLocation: true, page: 1 })}
+            className={cn(buttonVariants({ variant: "ghost" }), "h-11")}
+          >
+            Clear location
+          </Link>
+        )}
       </div>
 
       <p className="text-muted-foreground text-sm" aria-live="polite">
@@ -200,6 +273,7 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
                 snapshot={snapshot}
                 now={now}
                 view={view}
+                distance={distances.get(resource.id) ?? null}
                 resource={{
                   name: resource.name,
                   address: resource.address,
