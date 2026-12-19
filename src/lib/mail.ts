@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import nodemailer from "nodemailer";
 
 type Mail = {
@@ -48,4 +49,15 @@ export function escapeHtml(text: string) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// links in emails need the full site address
+export async function getBaseUrl() {
+  if (process.env.APP_URL) {
+    return process.env.APP_URL.replace(/\/$/, "");
+  }
+  const list = await headers();
+  const host = list.get("x-forwarded-host") ?? list.get("host") ?? "localhost:3000";
+  const protocol = list.get("x-forwarded-proto") ?? "http";
+  return `${protocol}://${host}`;
 }

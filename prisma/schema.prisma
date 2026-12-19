@@ -18,14 +18,15 @@ enum AdminStatus {
 }
 
 model Admin {
-  id           String      @id @default(cuid())
-  email        String      @unique
-  name         String
-  passwordHash String
-  role         AdminRole   @default(ADMIN)
-  status       AdminStatus @default(ACTIVE)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  id               String      @id @default(cuid())
+  email            String      @unique
+  name             String
+  passwordHash     String
+  role             AdminRole   @default(ADMIN)
+  status           AdminStatus @default(ACTIVE)
+  notifyOnResponse Boolean     @default(true)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   reviewedResponses SurveyResponse[]
   sentInvites       AdminInvite[]

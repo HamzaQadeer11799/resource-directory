@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import { AdminRowActions, InviteRowActions } from "@/components/admin-actions";
 import { InviteForm } from "@/components/invite-form";
+import { NotifyToggle } from "@/components/notify-toggle";
 import { ActiveBadge } from "@/components/status-badge";
 import { badgeVariants } from "@/components/ui/badge";
 import {
@@ -36,7 +37,15 @@ export default async function AdminsPage() {
   const [admins, invites] = await Promise.all([
     prisma.admin.findMany({
       orderBy: [{ status: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, email: true, role: true, status: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        notifyOnResponse: true,
+        createdAt: true,
+      },
     }),
     prisma.adminInvite.findMany({
       where: { acceptedAt: null },
@@ -46,6 +55,7 @@ export default async function AdminsPage() {
   ]);
 
   const now = new Date();
+  const me = admins.find((admin) => admin.id === session.user.id);
 
   return (
     <div className="flex flex-col gap-8">
@@ -57,6 +67,8 @@ export default async function AdminsPage() {
             : "People who can manage the directory. Only super admins can invite or change admins."}
         </p>
       </div>
+
+      <NotifyToggle enabled={me?.notifyOnResponse ?? true} />
 
       {isSuper && <InviteForm />}
 
