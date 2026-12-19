@@ -28,8 +28,26 @@ model Admin {
   updatedAt    DateTime    @updatedAt
 
   reviewedResponses SurveyResponse[]
+  sentInvites       AdminInvite[]
 
   @@index([status])
+}
+
+// only a hash of the emailed token is stored, so a database leak can't be used to join
+model AdminInvite {
+  id          String    @id @default(cuid())
+  email       String
+  name        String    @default("")
+  role        AdminRole @default(ADMIN)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  invitedById String?
+  createdAt   DateTime  @default(now())
+
+  invitedBy Admin? @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([email])
 }
 
 enum SurveyStatus {

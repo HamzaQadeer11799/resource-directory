@@ -81,10 +81,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 });
 
+// sessions last a while, so check the database for deactivated admins and role changes
 export async function requireAdmin() {
   const session = await auth();
   if (!session) {
     redirect("/login");
   }
+
+  const admin = await prisma.admin.findUnique({
+    where: { id: session.user.id },
+    select: { role: true, status: true },
+  });
+  if (!admin || admin.status !== "ACTIVE") {
+    redirect("/login");
+  }
+
+  session.user.role = admin.role;
   return session;
 }
