@@ -27,6 +27,8 @@ model Admin {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
+  reviewedResponses SurveyResponse[]
+
   @@index([status])
 }
 
@@ -140,6 +142,7 @@ model SurveyVersion {
 
   survey    Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   responses SurveyResponse[]
+  resources Resource[]
 
   @@unique([surveyId, version])
 }
@@ -157,11 +160,47 @@ model SurveyResponse {
   answers         Json
   imagePath       String?
   status          ResponseStatus @default(PENDING)
+  reviewNote      String?
+  reviewedById    String?
+  reviewedAt      DateTime?
   createdAt       DateTime       @default(now())
 
   survey        Survey        @relation(fields: [surveyId], references: [id])
   surveyVersion SurveyVersion @relation(fields: [surveyVersionId], references: [id])
+  reviewedBy    Admin?        @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  resource      Resource?
 
   @@index([status, createdAt])
   @@index([surveyId])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  resources Resource[]
+}
+
+// a live directory entry, created when a response is approved
+model Resource {
+  id              String   @id @default(cuid())
+  responseId      String   @unique
+  surveyVersionId String
+  name            String
+  address         String
+  answers         Json
+  imagePath       String?
+  latitude        Float?
+  longitude       Float?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  response      SurveyResponse @relation(fields: [responseId], references: [id])
+  surveyVersion SurveyVersion  @relation(fields: [surveyVersionId], references: [id])
+  categories    Category[]
+
+  @@index([isActive, name])
+  @@index([isActive, latitude, longitude])
 }
