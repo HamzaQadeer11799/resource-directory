@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getRoleText, parseAnswers, parseSnapshot } from "@/lib/survey";
-import { cn } from "@/lib/utils";
+import { cn, escapeLike } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -28,10 +28,6 @@ const filters: { label: string; status: ResponseStatus | null }[] = [
 ];
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
-
-function escapeLike(text: string) {
-  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 async function getResponses(status: ResponseStatus | null, q: string, page: number) {
   const conditions: Prisma.Sql[] = [];

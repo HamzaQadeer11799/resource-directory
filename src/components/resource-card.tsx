@@ -3,6 +3,7 @@ import type { CardRole } from "@prisma/client";
 import { Clock, Globe, Hourglass, MapPin, Phone, Users } from "lucide-react";
 import { ResourceDetails } from "@/components/resource-details";
 import { ResponseAnswers } from "@/components/response-answers";
+import type { View } from "@/components/view-toggle";
 import { badgeVariants } from "@/components/ui/badge";
 import { getHours } from "@/lib/hours";
 import { getRoleText, isValidUrl, type Answer, type Snapshot } from "@/lib/survey";
@@ -18,9 +19,10 @@ type Props = {
   };
   snapshot: Snapshot;
   now: Date;
+  view: View;
 };
 
-export function ResourceCard({ resource, snapshot, now }: Props) {
+export function ResourceCard({ resource, snapshot, now, view }: Props) {
   const { answers } = resource;
 
   function text(role: CardRole) {
@@ -41,16 +43,28 @@ export function ResourceCard({ resource, snapshot, now }: Props) {
     imageSrc = `/api/uploads/${resource.imagePath}`;
   }
 
+  const isList = view === "list";
+
   return (
-    <article className="bg-card flex flex-col overflow-hidden rounded-xl border">
-      <Image
-        src={imageSrc}
-        alt=""
-        width={640}
-        height={360}
-        unoptimized
-        className="aspect-video w-full object-cover"
-      />
+    <article
+      className={cn(
+        "bg-card flex flex-col overflow-hidden rounded-xl border",
+        isList && "sm:flex-row",
+      )}
+    >
+      <div className={cn(isList && "relative shrink-0 sm:w-56 lg:w-72")}>
+        <Image
+          src={imageSrc}
+          alt=""
+          width={640}
+          height={360}
+          unoptimized
+          className={cn(
+            "aspect-video w-full object-cover",
+            isList && "sm:absolute sm:inset-0 sm:aspect-auto sm:h-full",
+          )}
+        />
+      </div>
 
       <div className="flex flex-1 flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
@@ -73,7 +87,12 @@ export function ResourceCard({ resource, snapshot, now }: Props) {
 
         {description && <p className="line-clamp-3 text-sm break-words">{description}</p>}
 
-        <ul className="flex flex-col gap-2 text-sm">
+        <ul
+          className={cn(
+            "flex flex-col gap-2 text-sm",
+            isList && "lg:grid lg:grid-cols-2 lg:gap-x-6",
+          )}
+        >
           {resource.address && (
             <li className="flex gap-2">
               <MapPin className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
@@ -146,7 +165,7 @@ export function ResourceCard({ resource, snapshot, now }: Props) {
           )}
         </ul>
 
-        <div className="mt-auto pt-2">
+        <div className={cn("mt-auto pt-2", isList && "sm:max-w-56")}>
           <ResourceDetails name={resource.name} address={resource.address}>
             <ResponseAnswers
               fields={snapshot.fields.filter(
