@@ -43,6 +43,129 @@ export function parseSnapshot(data: unknown): Snapshot {
   return snapshotSchema.parse(data);
 }
 
+export const answersSchema = z.record(
+  z.string(),
+  z.object({
+    value: z.union([z.string().max(5000), z.array(z.string().max(500)).max(100)]),
+    other: z.string().max(500),
+  }),
+);
+
 export function countWords(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function isValidUrl(text: string) {
+  try {
+    const url = new URL(text);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function isAnswerable(field: SnapshotField) {
+  return field.type !== "SECTION_HEADING" && field.type !== "IMAGE";
+}
+
+export function validateAnswer(field: SnapshotField, answer: Answer | undefined): string | null {
+  if (!isAnswerable(field)) {
+    return null;
+  }
+
+  let value = answer?.value ?? "";
+  if (!answer && field.type === "MULTI_SELECT") {
+    value = [];
+  }
+  const other = answer?.other.trim() ?? "";
+
+  if (field.type === "TERMS") {
+    if (field.required && value !== "yes") {
+      return "You must agree to the terms to continue";
+    }
+    return null;
+  }
+
+  const allowed = field.options.map((option) => option.value);
+  if (field.allowOther) {
+    allowed.push(otherValue);
+  }
+  if (field.allowNA) {
+    allowed.push(naValue);
+  }
+
+  if (field.type === "MULTI_SELECT") {
+    if (!Array.isArray(value)) {
+      return "Invalid answer";
+    }
+    if (value.length === 0) {
+      return field.required ? "Select at least one option" : null;
+    }
+    if (value.some((item) => !allowed.includes(item))) {
+      return "Invalid option";
+    }
+    if (value.includes(naValue) && value.length > 1) {
+      return "N/A can't be combined with other options";
+    }
+    if (value.includes(otherValue) && !other) {
+      return "Please specify";
+    }
+    return null;
+  }
+
+  if (typeof value !== "string") {
+    return "Invalid answer";
+  }
+
+  const text = value.trim();
+  if (!text) {
+    return field.required ? "This field is required" : null;
+  }
+  if (text === naValue) {
+    return field.allowNA ? null : "Invalid answer";
+  }
+
+  if (field.type === "SELECT" || field.type === "RADIO" || field.type === "DAY_OF_WEEK") {
+    if (!allowed.includes(text)) {
+      return "Invalid option";
+    }
+    if (text === otherValue && !other) {
+      return "Please specify";
+    }
+    return null;
+  }
+
+  if (field.type === "EMAIL" && !emailPattern.test(text)) {
+    return "Enter a valid email address";
+  }
+  if (field.type === "URL" && !isValidUrl(text)) {
+    return "Enter a valid URL, like https://example.com";
+  }
+  if (field.type === "NUMBER" && !Number.isFinite(Number(text))) {
+    return "Enter a number";
+  }
+  if (field.type === "TIME" && !timePattern.test(text)) {
+    return "Enter a valid time";
+  }
+  if (field.maxWords !== null && countWords(text) > field.maxWords) {
+    return `Use ${field.maxWords} words or fewer`;
+  }
+  if (field.pattern && !new RegExp(field.pattern).test(text)) {
+    return field.patternMessage || "Invalid format";
+  }
+  return null;
+}
+
+export function validateAnswers(fields: SnapshotField[], answers: Record<string, Answer>) {
+  const errors: Record<string, string> = {};
+  fields.forEach((field) => {
+    const error = validateAnswer(field, answers[field.key]);
+    if (error) {
+      errors[field.key] = error;
+    }
+  });
+  return errors;
 }
