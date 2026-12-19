@@ -87,8 +87,9 @@ model Survey {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  fields   SurveyField[]
-  versions SurveyVersion[]
+  fields    SurveyField[]
+  versions  SurveyVersion[]
+  responses SurveyResponse[]
 
   @@index([status])
 }
@@ -137,7 +138,29 @@ model SurveyVersion {
   snapshot  Json
   createdAt DateTime @default(now())
 
-  survey Survey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  survey    Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  responses SurveyResponse[]
 
   @@unique([surveyId, version])
+}
+
+enum ResponseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SurveyResponse {
+  id              String         @id @default(cuid())
+  surveyId        String
+  surveyVersionId String
+  answers         Json
+  status          ResponseStatus @default(PENDING)
+  createdAt       DateTime       @default(now())
+
+  survey        Survey        @relation(fields: [surveyId], references: [id])
+  surveyVersion SurveyVersion @relation(fields: [surveyVersionId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([surveyId])
 }
