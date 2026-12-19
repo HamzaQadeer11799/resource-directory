@@ -16,12 +16,25 @@ import { cn, escapeLike } from "@/lib/utils";
 
 const pageSize = 10;
 
-type Sort = "az" | "za";
+type Sort = "random" | "az" | "za";
 
 const sorts: { label: string; sort: Sort }[] = [
+  { label: "Daily mix", sort: "random" },
   { label: "A–Z", sort: "az" },
   { label: "Z–A", sort: "za" },
 ];
+
+function getOrder(sort: Sort) {
+  if (sort === "az") {
+    return Prisma.sql`r."name" ASC, r."id" ASC`;
+  }
+  if (sort === "za") {
+    return Prisma.sql`r."name" DESC, r."id" DESC`;
+  }
+  // hashing each id with today's date gives a new order every day that stays the same across pages
+  const seed = new Date().toISOString().slice(0, 10);
+  return Prisma.sql`md5(r."id" || ${seed}::text), r."id"`;
+}
 
 async function getResources(q: string, sort: Sort, page: number) {
   let where = Prisma.sql`WHERE r."isActive" = true`;
@@ -42,14 +55,12 @@ async function getResources(q: string, sort: Sort, page: number) {
     )`;
   }
 
-  const direction = sort === "za" ? Prisma.sql`DESC` : Prisma.sql`ASC`;
-
   const [countRows, idRows] = await Promise.all([
     prisma.$queryRaw<{ count: number }[]>`
       SELECT COUNT(*)::int AS count FROM "Resource" r ${where}`,
     prisma.$queryRaw<{ id: string }[]>`
       SELECT r."id" FROM "Resource" r ${where}
-      ORDER BY r."name" ${direction}, r."id" ${direction}
+      ORDER BY ${getOrder(sort)}
       LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
   ]);
 
@@ -73,7 +84,10 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
   const cookieStore = await cookies();
 
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
-  const sort: Sort = params.sort === "za" ? "za" : "az";
+  let sort: Sort = "random";
+  if (params.sort === "az" || params.sort === "za") {
+    sort = params.sort;
+  }
   const page = Math.max(1, Math.floor(Number(params.page)) || 1);
   const view: View = cookieStore.get("view")?.value === "list" ? "list" : "card";
 
@@ -87,7 +101,7 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
       search.set("q", nextQ);
     }
     const nextSort = next.sort ?? sort;
-    if (nextSort !== "az") {
+    if (nextSort !== "random") {
       search.set("sort", nextSort);
     }
     if (next.page && next.page > 1) {
@@ -104,7 +118,7 @@ async function Directory({ searchParams }: { searchParams: PageProps<"/">["searc
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <form role="search" className="flex w-full gap-2 lg:max-w-md">
-          {sort !== "az" && <input type="hidden" name="sort" value={sort} />}
+          {sort !== "random" && <input type="hidden" name="sort" value={sort} />}
           <label htmlFor="q" className="sr-only">
             Search resources
           </label>
