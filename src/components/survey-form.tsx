@@ -17,6 +17,7 @@ import {
 type Props = {
   surveyId: string;
   snapshot: Snapshot;
+  isPreview?: boolean;
 };
 
 export function emptyAnswer(field: SnapshotField): Answer {
@@ -41,7 +42,7 @@ export function focusField(key: string) {
   target?.focus({ preventScroll: true });
 }
 
-export function SurveyForm({ surveyId, snapshot }: Props) {
+export function SurveyForm({ surveyId, snapshot, isPreview = false }: Props) {
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => {
     const initial: Record<string, Answer> = {};
     snapshot.fields.forEach((field) => {
@@ -113,6 +114,14 @@ export function SurveyForm({ surveyId, snapshot }: Props) {
       return;
     }
 
+    if (isPreview) {
+      setErrors({});
+      setFormError("");
+      setIsDone(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     const formData = new FormData();
     formData.set("answers", JSON.stringify(answers));
     formData.set("company", String(new FormData(e.currentTarget).get("company") ?? ""));
@@ -142,6 +151,11 @@ export function SurveyForm({ surveyId, snapshot }: Props) {
       >
         <CheckCircle2 className="size-12 text-green-600" aria-hidden="true" />
         <h2 className="text-2xl font-semibold">Submission received</h2>
+        {isPreview && (
+          <p className="text-sm font-medium text-amber-800">
+            This is a preview, so nothing was saved.
+          </p>
+        )}
         <p className="text-muted-foreground max-w-prose whitespace-pre-line">
           {snapshot.closingMessage}
         </p>
