@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ImageInput } from "@/components/image-input";
 import { cn } from "@/lib/utils";
 import { countWords, naValue, otherValue, type Answer, type SnapshotField } from "@/lib/survey";
 
@@ -20,7 +21,9 @@ type Props = {
   answer: Answer;
   termsText: string;
   error?: string;
+  file?: File | null;
   onChange: (answer: Answer) => void;
+  onFileChange?: (file: File | null) => void;
 };
 
 const inputTypes: Partial<Record<SnapshotField["type"], string>> = {
@@ -114,7 +117,15 @@ function NACheckbox({
   );
 }
 
-function FieldBody({ field, answer, termsText, error, onChange }: Props) {
+function FieldBody({
+  field,
+  answer,
+  termsText,
+  error,
+  file = null,
+  onChange,
+  onFileChange,
+}: Props) {
   const id = `field-${field.key}`;
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
@@ -268,12 +279,12 @@ function FieldBody({ field, answer, termsText, error, onChange }: Props) {
       <div className="flex flex-col gap-2">
         <FieldLabel field={field} htmlFor={id} />
         <HelpText id={helpId} text={field.helpText} />
-        <Input
+        <ImageInput
           id={id}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          aria-describedby={describedBy}
-          className="h-11 py-2"
+          file={file}
+          describedBy={describedBy}
+          isInvalid={isInvalid}
+          onChange={(next) => onFileChange?.(next)}
         />
       </div>
     );
