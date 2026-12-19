@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { buildSnapshot, isSameSnapshot } from "@/lib/survey";
+import { checkField, fieldInputSchema, makeKey } from "@/lib/survey-builder";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -282,5 +284,165 @@ export async function deleteSurvey(id: string): Promise<Result> {
   }
 
   refresh();
+  return { ok: true };
+}
+
+export type FieldResult =
+  { ok: true } | { ok: false; error: string; errors?: Record<string, string> };
+
+function touchSurvey(tx: Prisma.TransactionClient, id: string) {
+  return tx.survey.update({ where: { id }, data: { updatedAt: new Date() } });
+}
+
+export async function saveField(
+  surveyId: string,
+  fieldId: string | null,
+  data: unknown,
+): Promise<FieldResult> {
+  await requireAdmin();
+
+  const parsed = fieldInputSchema.safeParse(data);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Please fix the highlighted fields",
+      errors: getErrors(parsed.error),
+    };
+  }
+  const { field, errors } = checkField(parsed.data);
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, error: "Please fix the highlighted fields", errors };
+  }
+
+  try {
+    const fields = await prisma.surveyField.findMany({
+      where: { surveyId },
+      select: { id: true, key: true, order: true },
+    });
+    const survey = await prisma.survey.count({ where: { id: surveyId } });
+    if (survey === 0 || (fieldId && !fields.some((item) => item.id === fieldId))) {
+      return { ok: false, error: "Not found" };
+    }
+
+    const values = {
+      type: field.type,
+      label: field.label,
+      helpText: field.helpText,
+      placeholder: field.placeholder,
+      required: field.required,
+      allowOther: field.allowOther,
+      allowNA: field.allowNA,
+      maxWords: field.maxWords,
+      pattern: field.pattern || null,
+      patternMessage: field.patternMessage || null,
+      cardRole: field.cardRole,
+    };
+    const options = field.options.map((option, index) => ({ ...option, order: index }));
+
+    await prisma.$transaction(async (tx) => {
+      // a card slot belongs to one question, so take it away from any other
+      if (field.cardRole) {
+        await tx.surveyField.updateMany({
+          where: { surveyId, cardRole: field.cardRole, id: { not: fieldId ?? "" } },
+          data: { cardRole: null },
+        });
+      }
+
+      if (fieldId) {
+        await tx.fieldOption.deleteMany({ where: { fieldId } });
+        await tx.surveyField.update({
+          where: { id: fieldId },
+          data: { ...values, options: { create: options } },
+        });
+      } else {
+        const lastOrder = Math.max(-1, ...fields.map((item) => item.order));
+        await tx.surveyField.create({
+          data: {
+            ...values,
+            surveyId,
+            key: makeKey(
+              field.label,
+              fields.map((item) => item.key),
+            ),
+            order: lastOrder + 1,
+            options: { create: options },
+          },
+        });
+      }
+      await touchSurvey(tx, surveyId);
+    });
+  } catch (err) {
+    console.error(err);
+    return { ok: false, error: "Something went wrong" };
+  }
+
+  refresh(surveyId);
+  return { ok: true };
+}
+
+export async function deleteField(surveyId: string, fieldId: string): Promise<Result> {
+  await requireAdmin();
+
+  try {
+    const deleted = await prisma.$transaction(async (tx) => {
+      const res = await tx.surveyField.deleteMany({ where: { id: fieldId, surveyId } });
+      if (res.count > 0) {
+        await touchSurvey(tx, surveyId);
+      }
+      return res.count;
+    });
+    if (deleted === 0) {
+      return { ok: false, error: "Not found" };
+    }
+  } catch (err) {
+    console.error(err);
+    return { ok: false, error: "Something went wrong" };
+  }
+
+  refresh(surveyId);
+  return { ok: true };
+}
+
+export async function moveField(
+  surveyId: string,
+  fieldId: string,
+  direction: "up" | "down",
+): Promise<Result> {
+  await requireAdmin();
+
+  try {
+    const fields = await prisma.surveyField.findMany({
+      where: { surveyId },
+      orderBy: [{ order: "asc" }, { id: "asc" }],
+      select: { id: true, order: true },
+    });
+    const index = fields.findIndex((item) => item.id === fieldId);
+    if (index === -1) {
+      return { ok: false, error: "Not found" };
+    }
+
+    const target = direction === "up" ? index - 1 : index + 1;
+    if (target < 0 || target >= fields.length) {
+      return { ok: true };
+    }
+
+    const ordered = [...fields];
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+
+    // renumber so the order stays clean even if old values had gaps or ties
+    await prisma.$transaction(async (tx) => {
+      for (let i = 0; i < ordered.length; i++) {
+        if (ordered[i].order !== i) {
+          await tx.surveyField.update({ where: { id: ordered[i].id }, data: { order: i } });
+        }
+      }
+      await touchSurvey(tx, surveyId);
+    });
+  } catch (err) {
+    console.error(err);
+    return { ok: false, error: "Something went wrong" };
+  }
+
+  refresh(surveyId);
   return { ok: true };
 }
