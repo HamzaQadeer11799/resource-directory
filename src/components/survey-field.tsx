@@ -19,6 +19,7 @@ type Props = {
   field: SnapshotField;
   answer: Answer;
   termsText: string;
+  error?: string;
   onChange: (answer: Answer) => void;
 };
 
@@ -113,10 +114,13 @@ function NACheckbox({
   );
 }
 
-export function SurveyField({ field, answer, termsText, onChange }: Props) {
+function FieldBody({ field, answer, termsText, error, onChange }: Props) {
   const id = `field-${field.key}`;
   const helpId = `${id}-help`;
-  const describedBy = field.helpText ? helpId : undefined;
+  const errorId = `${id}-error`;
+  const isInvalid = error ? true : undefined;
+  const describedBy =
+    [field.helpText && helpId, error && errorId].filter(Boolean).join(" ") || undefined;
 
   if (field.type === "SECTION_HEADING") {
     return (
@@ -139,6 +143,8 @@ export function SurveyField({ field, answer, termsText, onChange }: Props) {
             checked={isChecked}
             onCheckedChange={(checked) => onChange({ ...answer, value: checked ? "yes" : "" })}
             aria-required={field.required}
+            aria-invalid={isInvalid}
+            aria-describedby={describedBy}
           />
           <FieldLabel field={field} htmlFor={id} />
         </div>
@@ -158,6 +164,7 @@ export function SurveyField({ field, answer, termsText, onChange }: Props) {
           value={value}
           onValueChange={(next) => onChange({ ...answer, value: String(next) })}
           aria-required={field.required}
+          aria-invalid={isInvalid}
         >
           {getChoices(field).map((choice) => {
             const choiceId = `${id}-${choice.value}`;
@@ -239,6 +246,7 @@ export function SurveyField({ field, answer, termsText, onChange }: Props) {
             className="h-11 w-full sm:max-w-sm"
             aria-describedby={describedBy}
             aria-required={field.required}
+            aria-invalid={isInvalid}
           >
             <SelectValue placeholder="Select an option" />
           </SelectTrigger>
@@ -290,6 +298,7 @@ export function SurveyField({ field, answer, termsText, onChange }: Props) {
           onChange={(e) => onChange({ ...answer, value: e.target.value })}
           aria-describedby={[describedBy, counterId].filter(Boolean).join(" ")}
           aria-required={field.required}
+          aria-invalid={isInvalid}
           className="min-h-32"
         />
         {field.maxWords !== null && (
@@ -319,9 +328,29 @@ export function SurveyField({ field, answer, termsText, onChange }: Props) {
         onChange={(e) => onChange({ ...answer, value: e.target.value })}
         aria-describedby={describedBy}
         aria-required={field.required}
+        aria-invalid={isInvalid}
         className="h-11 sm:max-w-md"
       />
       {field.allowNA && <NACheckbox id={id} answer={answer} onChange={onChange} />}
+    </div>
+  );
+}
+
+export function SurveyField(props: Props) {
+  const { field, error } = props;
+
+  if (field.type === "SECTION_HEADING") {
+    return <FieldBody {...props} />;
+  }
+
+  return (
+    <div id={`q-${field.key}`} className="flex flex-col gap-2">
+      <FieldBody {...props} />
+      {error && (
+        <p id={`field-${field.key}-error`} className="text-destructive text-sm font-medium">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
