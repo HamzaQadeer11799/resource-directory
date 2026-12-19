@@ -13,12 +13,11 @@ const links = [
 ];
 
 type Props = {
+  pathname: string;
   onNavigate?: () => void;
 };
 
-export function AdminNav({ onNavigate }: Props) {
-  const pathname = usePathname();
-
+export function AdminNavLinks({ pathname, onNavigate }: Props) {
   return (
     <nav aria-label="Admin" className="flex flex-col gap-1 p-3">
       {links.map((link) => {
@@ -35,7 +34,7 @@ export function AdminNav({ onNavigate }: Props) {
             onClick={onNavigate}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+              "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:outline-none",
               isActive && "bg-muted text-foreground",
             )}
           >
@@ -46,4 +45,9 @@ export function AdminNav({ onNavigate }: Props) {
       })}
     </nav>
   );
+}
+
+export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  return <AdminNavLinks pathname={pathname} onNavigate={onNavigate} />;
 }
