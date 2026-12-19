@@ -155,6 +155,7 @@ model SurveyResponse {
   surveyId        String
   surveyVersionId String
   answers         Json
+  imagePath       String?
   status          ResponseStatus @default(PENDING)
   createdAt       DateTime       @default(now())
 
