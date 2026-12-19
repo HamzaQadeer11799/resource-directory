@@ -15,7 +15,7 @@ export function SurveyTabLinks({ pathname }: { pathname: string }) {
       {tabs.map((tab) => {
         let isActive = pathname.startsWith(tab.href);
         if (tab.href === "/admin/survey") {
-          isActive = pathname === "/admin/survey";
+          isActive = isActive && !pathname.startsWith("/admin/survey/responses");
         }
         return (
           <Link
