@@ -1,4 +1,4 @@
-import type { ResponseStatus } from "@prisma/client";
+import type { ResponseStatus, SurveyStatus } from "@prisma/client";
 import { badgeVariants } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +26,27 @@ export function ActiveBadge({ isActive }: { isActive: boolean }) {
       )}
     >
       {isActive ? "Active" : "Inactive"}
+    </span>
+  );
+}
+
+export function SurveyStatusBadge({ status }: { status: SurveyStatus }) {
+  return (
+    <span
+      className={cn(
+        badgeVariants({ variant: "secondary" }),
+        status === "PUBLISHED" ? "bg-green-100 text-green-900" : "bg-zinc-100 text-zinc-700",
+      )}
+    >
+      {status === "PUBLISHED" ? "Published" : "Draft"}
+    </span>
+  );
+}
+
+export function ChangesBadge() {
+  return (
+    <span className={cn(badgeVariants({ variant: "secondary" }), "bg-amber-100 text-amber-900")}>
+      Unpublished changes
     </span>
   );
 }

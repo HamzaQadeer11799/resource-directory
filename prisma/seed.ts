@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { buildSnapshot } from "../src/lib/survey";
 import { fields, survey } from "./survey-data";
 
 const prisma = new PrismaClient();
@@ -67,30 +68,7 @@ async function seedSurvey() {
     },
   });
 
-  const snapshot = {
-    title: created.title,
-    introText: created.introText,
-    deadlineText: created.deadlineText,
-    contactName: created.contactName,
-    contactEmail: created.contactEmail,
-    closingMessage: created.closingMessage,
-    termsText: created.termsText,
-    fields: created.fields.map((field) => ({
-      key: field.key,
-      type: field.type,
-      label: field.label,
-      helpText: field.helpText,
-      placeholder: field.placeholder,
-      required: field.required,
-      allowOther: field.allowOther,
-      allowNA: field.allowNA,
-      maxWords: field.maxWords,
-      pattern: field.pattern,
-      patternMessage: field.patternMessage,
-      cardRole: field.cardRole,
-      options: field.options.map((option) => ({ label: option.label, value: option.value })),
-    })),
-  };
+  const snapshot = buildSnapshot(created);
 
   await prisma.surveyVersion.create({
     data: { surveyId: created.id, version: 1, snapshot },
