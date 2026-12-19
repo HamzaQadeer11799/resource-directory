@@ -114,7 +114,7 @@ export function getRoleText(snapshot: Snapshot, answers: Record<string, Answer>,
   return formatAnswer(field, answers[field.key]).join(", ");
 }
 
-function getRoleField(snapshot: Snapshot, role: CardRole) {
+export function getRoleField(snapshot: Snapshot, role: CardRole) {
   return snapshot.fields.find((item) => item.cardRole === role);
 }
 
@@ -189,7 +189,7 @@ export function countWords(text: string) {
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function isValidUrl(text: string) {
+export function isValidUrl(text: string) {
   try {
     const url = new URL(text);
     return url.protocol === "http:" || url.protocol === "https:";
