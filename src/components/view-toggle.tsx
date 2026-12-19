@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { LayoutGrid, List } from "lucide-react";
 import { setView } from "@/app/actions";
+import { track } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 
 export type View = "card" | "list";
@@ -19,6 +20,7 @@ export function ViewToggle({ view }: { view: View }) {
     if (next === view) {
       return;
     }
+    track("view_changed", { view: next });
     startTransition(async () => {
       await setView(next);
     });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CardRole, FieldType } from "@prisma/client";
+import { CardRole, FieldType, type Prisma } from "@prisma/client";
 
 export const otherValue = "__other__";
 export const naValue = "__na__";
@@ -41,6 +41,43 @@ export type Answer = {
 
 export function parseSnapshot(data: unknown): Snapshot {
   return snapshotSchema.parse(data);
+}
+
+type SurveyWithFields = Prisma.SurveyGetPayload<{
+  include: { fields: { include: { options: true } } };
+}>;
+
+// fields and options must already be sorted by order
+export function buildSnapshot(survey: SurveyWithFields): Snapshot {
+  return {
+    title: survey.title,
+    introText: survey.introText,
+    deadlineText: survey.deadlineText,
+    contactName: survey.contactName,
+    contactEmail: survey.contactEmail,
+    closingMessage: survey.closingMessage,
+    termsText: survey.termsText,
+    fields: survey.fields.map((field) => ({
+      key: field.key,
+      type: field.type,
+      label: field.label,
+      helpText: field.helpText,
+      placeholder: field.placeholder,
+      required: field.required,
+      allowOther: field.allowOther,
+      allowNA: field.allowNA,
+      maxWords: field.maxWords,
+      pattern: field.pattern,
+      patternMessage: field.patternMessage,
+      cardRole: field.cardRole,
+      options: field.options.map((option) => ({ label: option.label, value: option.value })),
+    })),
+  };
+}
+
+// postgres reorders json keys, so compare after parsing both into the same shape
+export function isSameSnapshot(a: unknown, b: unknown) {
+  return JSON.stringify(parseSnapshot(a)) === JSON.stringify(parseSnapshot(b));
 }
 
 export const answersSchema = z.record(
@@ -200,6 +237,11 @@ export function isValidUrl(text: string) {
 
 export function isAnswerable(field: SnapshotField) {
   return field.type !== "SECTION_HEADING" && field.type !== "IMAGE";
+}
+
+// admins can change answers on a resource, but not the terms agreement
+export function isEditable(field: SnapshotField) {
+  return isAnswerable(field) && field.type !== "TERMS";
 }
 
 export function validateAnswer(field: SnapshotField, answer: Answer | undefined): string | null {
