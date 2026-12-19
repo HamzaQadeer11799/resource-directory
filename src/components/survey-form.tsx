@@ -1,10 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition, type FormEvent } from "react";
+import { CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { SurveyField } from "@/components/survey-field";
-import type { Answer, Snapshot, SnapshotField } from "@/lib/survey";
+import { submitSurvey } from "@/app/survey/[id]/actions";
+import {
+  validateAnswer,
+  validateAnswers,
+  type Answer,
+  type Snapshot,
+  type SnapshotField,
+} from "@/lib/survey";
 
 type Props = {
+  surveyId: string;
   snapshot: Snapshot;
 };
 
@@ -15,7 +25,22 @@ function emptyAnswer(field: SnapshotField): Answer {
   return { value: "", other: "" };
 }
 
-export function SurveyForm({ snapshot }: Props) {
+function focusField(key: string) {
+  const wrapper = document.getElementById(`q-${key}`);
+  if (!wrapper) {
+    return;
+  }
+  wrapper.scrollIntoView({ behavior: "smooth", block: "center" });
+  const controls = wrapper.querySelectorAll<HTMLElement>(
+    "input, textarea, button, [role='checkbox'], [role='radio']",
+  );
+  const target = Array.from(controls).find(
+    (el) => el.tabIndex >= 0 && el.getAttribute("aria-hidden") !== "true",
+  );
+  target?.focus({ preventScroll: true });
+}
+
+export function SurveyForm({ surveyId, snapshot }: Props) {
   const [answers, setAnswers] = useState<Record<string, Answer>>(() => {
     const initial: Record<string, Answer> = {};
     snapshot.fields.forEach((field) => {
@@ -23,22 +48,107 @@ export function SurveyForm({ snapshot }: Props) {
     });
     return initial;
   });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState("");
+  const [isDone, setIsDone] = useState(false);
+  const [isPending, startTransition] = useTransition();
 
-  function handleChange(key: string, answer: Answer) {
-    setAnswers((prev) => ({ ...prev, [key]: answer }));
+  function handleChange(field: SnapshotField, answer: Answer) {
+    setAnswers((prev) => ({ ...prev, [field.key]: answer }));
+
+    // once a field shows an error, re-check it as the user fixes it
+    if (errors[field.key]) {
+      const error = validateAnswer(field, answer);
+      setErrors((prev) => {
+        const next = { ...prev };
+        if (error) {
+          next[field.key] = error;
+        } else {
+          delete next[field.key];
+        }
+        return next;
+      });
+    }
+  }
+
+  function showErrors(next: Record<string, string>) {
+    setErrors(next);
+    const first = snapshot.fields.find((field) => next[field.key]);
+    if (first) {
+      focusField(first.key);
+    }
+  }
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setFormError("");
+
+    const next = validateAnswers(snapshot.fields, answers);
+    if (Object.keys(next).length > 0) {
+      setFormError("Please fix the highlighted fields");
+      showErrors(next);
+      return;
+    }
+
+    const honeypot = String(new FormData(e.currentTarget).get("company") ?? "");
+
+    startTransition(async () => {
+      const res = await submitSurvey(surveyId, answers, honeypot);
+      if (res.ok) {
+        setIsDone(true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      setFormError(res.error);
+      if (res.errors) {
+        showErrors(res.errors);
+      }
+    });
+  }
+
+  if (isDone) {
+    return (
+      <div
+        role="status"
+        className="flex flex-col items-center gap-4 rounded-xl border p-8 text-center"
+      >
+        <CheckCircle2 className="size-12 text-green-600" aria-hidden="true" />
+        <h2 className="text-2xl font-semibold">Submission received</h2>
+        <p className="text-muted-foreground max-w-prose whitespace-pre-line">
+          {snapshot.closingMessage}
+        </p>
+      </div>
+    );
   }
 
   return (
-    <form className="flex flex-col gap-8" noValidate>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-8" noValidate>
+      <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+        <label htmlFor="company">Company</label>
+        <input id="company" name="company" type="text" tabIndex={-1} autoComplete="off" />
+      </div>
+
       {snapshot.fields.map((field) => (
         <SurveyField
           key={field.key}
           field={field}
           answer={answers[field.key]}
           termsText={snapshot.termsText}
-          onChange={(answer) => handleChange(field.key, answer)}
+          error={errors[field.key]}
+          onChange={(answer) => handleChange(field, answer)}
         />
       ))}
+
+      <div className="flex flex-col gap-3 border-t pt-8">
+        {formError && (
+          <p role="alert" className="text-destructive text-sm font-medium">
+            {formError}
+          </p>
+        )}
+        <Button type="submit" disabled={isPending} className="h-11 w-full sm:w-auto sm:self-start">
+          {isPending ? "Submitting..." : "Submit survey"}
+        </Button>
+      </div>
     </form>
   );
 }

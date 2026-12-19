@@ -48,7 +48,7 @@ export default async function SurveyPage({ params }: PageProps<"/survey/[id]">) 
         </p>
       </header>
 
-      <SurveyForm snapshot={snapshot} />
+      <SurveyForm surveyId={survey.id} snapshot={snapshot} />
     </main>
   );
 }
