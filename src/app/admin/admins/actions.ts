@@ -1,12 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { z } from "zod";
 import { AdminRole, AdminStatus } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { createToken, getInviteExpiry, hashToken, inviteDays } from "@/lib/invites";
-import { escapeHtml, sendMail } from "@/lib/mail";
+import { escapeHtml, getBaseUrl, sendMail } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 
 type Result = { ok: true } | { ok: false; error: string };
@@ -32,16 +31,6 @@ async function requireSuperAdmin() {
     return null;
   }
   return session;
-}
-
-async function getBaseUrl() {
-  if (process.env.APP_URL) {
-    return process.env.APP_URL.replace(/\/$/, "");
-  }
-  const list = await headers();
-  const host = list.get("x-forwarded-host") ?? list.get("host") ?? "localhost:3000";
-  const protocol = list.get("x-forwarded-proto") ?? "http";
-  return `${protocol}://${host}`;
 }
 
 async function sendInvite(email: string, name: string, token: string, inviterName: string) {
@@ -233,4 +222,21 @@ export async function setAdminStatus(id: string, status: AdminStatus): Promise<R
     return { ok: false, error: "Invalid status" };
   }
   return updateAdmin(id, { status });
+}
+
+export async function setNotifyOnResponse(enabled: boolean): Promise<Result> {
+  const session = await requireAdmin();
+
+  try {
+    await prisma.admin.update({
+      where: { id: session.user.id },
+      data: { notifyOnResponse: enabled === true },
+    });
+  } catch (err) {
+    console.error(err);
+    return { ok: false, error: "Something went wrong" };
+  }
+
+  refresh();
+  return { ok: true };
 }

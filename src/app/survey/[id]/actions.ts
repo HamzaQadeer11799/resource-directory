@@ -1,9 +1,13 @@
 "use server";
 
+import { after } from "next/server";
+import { getBaseUrl } from "@/lib/mail";
+import { notifyNewResponse } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { deleteImage, detectImageType, saveImage } from "@/lib/storage";
 import {
   answersSchema,
+  getRoleText,
   isAnswerable,
   naValue,
   otherValue,
@@ -108,7 +112,7 @@ export async function submitSurvey(surveyId: string, formData: FormData): Promis
       imagePath = await saveImage(image.bytes, image.ext);
     }
 
-    await prisma.surveyResponse.create({
+    const response = await prisma.surveyResponse.create({
       data: {
         surveyId: survey.id,
         surveyVersionId: version.id,
@@ -116,6 +120,17 @@ export async function submitSurvey(surveyId: string, formData: FormData): Promis
         imagePath,
       },
     });
+
+    // email admins after the reply is sent, so a slow mail server never holds up the person
+    const baseUrl = await getBaseUrl();
+    after(() =>
+      notifyNewResponse({
+        id: response.id,
+        title: getRoleText(snapshot, cleaned, "TITLE") || "A new practice",
+        surveyTitle: snapshot.title,
+        baseUrl,
+      }),
+    );
 
     return { ok: true };
   } catch (err) {
