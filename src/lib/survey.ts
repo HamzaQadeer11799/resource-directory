@@ -203,7 +203,7 @@ export function getCategoryNames(snapshot: Snapshot, answers: Record<string, Ans
   return Array.from(new Set(names));
 }
 
-export const maxImageSize = 2 * 1024 * 1024;
+const maxImageSize = 2 * 1024 * 1024;
 export const imageTypes = ["image/png", "image/jpeg", "image/webp"];
 
 export function validateImage(field: SnapshotField, file: { size: number; type: string } | null) {

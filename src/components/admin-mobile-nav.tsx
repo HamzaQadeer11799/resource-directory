@@ -13,7 +13,12 @@ export function AdminMobileNav() {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
         render={
-          <Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Open menu" />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 lg:hidden"
+            aria-label="Open menu"
+          />
         }
       >
         <Menu className="size-5" />
