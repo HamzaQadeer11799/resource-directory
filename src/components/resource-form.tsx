@@ -21,7 +21,6 @@ type Props = {
   initialAnswers: Record<string, Answer>;
 };
 
-// drop section headings that have nothing editable under them
 function getVisibleFields(fields: SnapshotField[]) {
   const visible: SnapshotField[] = [];
   fields.forEach((field, index) => {

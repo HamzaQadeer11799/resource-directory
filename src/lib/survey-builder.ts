@@ -54,7 +54,7 @@ const choiceTypes: FieldType[] = ["SELECT", "RADIO", "MULTI_SELECT"];
 const textTypes: FieldType[] = ["SHORT_TEXT", "LONG_TEXT", "NUMBER", "EMAIL", "PHONE", "URL"];
 
 // which question types can fill each card slot without breaking the card
-export const roleTypes: Record<CardRole, FieldType[]> = {
+const roleTypes: Record<CardRole, FieldType[]> = {
   TITLE: ["SHORT_TEXT"],
   SUBTITLE: ["SHORT_TEXT"],
   CATEGORY: choiceTypes,
@@ -189,7 +189,6 @@ function isTimeZone(value: string) {
   }
 }
 
-// checks the rules between settings and returns a cleaned copy
 export function checkField(input: FieldInput) {
   const errors: Record<string, string> = {};
   const field = { ...input };
